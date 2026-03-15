@@ -1,0 +1,24 @@
+{
+  "name": "yb-skills",
+  "owner": {
+    "name": "youngbeomrhee",
+    "email": "youngbeomrhee@gmail.com"
+  },
+  "metadata": {
+    "description": "Claude Code plugins & skills by youngbeomrhee",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "claude-md-creator",
+      "description": "Create, evaluate, and improve CLAUDE.md files. Claude-native evaluation using Read/Glob/Grep — no external scripts required.",
+      "source": "./plugins/claude-md-creator",
+      "strict": false,
+      "skills": [
+        "./plugins/claude-md-creator/skills/claude-md-creator",
+        "./plugins/claude-md-creator/skills/auto-refine",
+        "./plugins/claude-md-creator/skills/auto-refine-status"
+      ]
+    }
+  ]
+}
