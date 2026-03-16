@@ -1,183 +1,183 @@
-# Auto-Refine 개선 리포트
+# Auto-Refine Improvement Report
 
-**대상**: `claude-md-creator` 네이티브 평가 프롬프트
-**기간**: 2026-03-15, 4회 반복
-**Golden Set**: 8개 시나리오 (`evals.json`)
+**Target**: `claude-md-creator` native evaluation prompt
+**Period**: 2026-03-15, 4 iterations
+**Golden Set**: 8 scenarios (`evals.json`)
 
 ---
 
-## 종합 결과
+## Overall Results
 
 ```
 iter 1: ██████░░░░ 75.0%  (6/8)
 iter 2: ████████░░ 87.5%  (7/8)
-iter 3: ██████░░░░ 75.0%  (6/8) ← 회귀
-iter 4: ██████████ 100%   (8/8) ✅ 완료
+iter 3: ██████░░░░ 75.0%  (6/8) ← regression
+iter 4: ██████████ 100%   (8/8) ✅ complete
 ```
 
 ---
 
-## 시나리오별 개선 추적
+## Per-Scenario Improvement Tracking
 
-| # | 시나리오 | iter 1 | iter 2 | iter 3 | iter 4 | 개선 |
-|---|---------|--------|--------|--------|--------|------|
-| 1 | minimal-valid | ✅ | ✅ | ❌ | ✅ | 회귀→복구 |
-| 2 | stale-paths | ✅ | ❌ | ✅ | ✅ | 회귀→복구 |
-| 3 | vague-generic | ❌ | ✅ | ❌ | ✅ | 개선됨 |
-| 4 | code-block-context | ✅ | ✅ | ✅ | ✅ | 유지 |
-| 5 | conflict-detection | ✅ | ✅ | ✅ | ✅ | 유지 |
-| 6 | over-200-lines | ✅ | ✅ | ✅ | ✅ | 유지 |
-| 7 | comparison-context | ❌ | ✅ | ✅ | ✅ | 개선됨 |
-| 8 | builtin-commands | ✅ | ✅ | ✅ | ✅ | 유지 |
+| # | Scenario | iter 1 | iter 2 | iter 3 | iter 4 | Result |
+|---|----------|--------|--------|--------|--------|--------|
+| 1 | minimal-valid | ✅ | ✅ | ❌ | ✅ | regression→recovered |
+| 2 | stale-paths | ✅ | ❌ | ✅ | ✅ | regression→recovered |
+| 3 | vague-generic | ❌ | ✅ | ❌ | ✅ | improved |
+| 4 | code-block-context | ✅ | ✅ | ✅ | ✅ | stable |
+| 5 | conflict-detection | ✅ | ✅ | ✅ | ✅ | stable |
+| 6 | over-200-lines | ✅ | ✅ | ✅ | ✅ | stable |
+| 7 | comparison-context | ❌ | ✅ | ✅ | ✅ | improved |
+| 8 | builtin-commands | ✅ | ✅ | ✅ | ✅ | stable |
 
 ---
 
-## 발견된 실패 모드 및 수정 내역
+## Discovered Failure Modes & Fixes
 
-### 1. vague/generic 오분류 (iter 1, 3)
+### 1. vague/generic Misclassification (iter 1, 3)
 
-**시나리오**: `vague-generic`
+**Scenario**: `vague-generic`
 
-| 지시문 | 기대값 | iter 1 | iter 3 | iter 4 | 개선 |
-|--------|--------|--------|--------|--------|------|
+| Instruction | Expected | iter 1 | iter 3 | iter 4 | Result |
+|-------------|----------|--------|--------|--------|--------|
 | "Write clean, maintainable code" | vague | vague ✅ | generic ❌ | vague ✅ | ✅ |
 | "Follow best practices" | generic | vague ❌ | generic ✅ | generic ✅ | ✅ |
 | "Keep functions small and focused" | vague/generic | vague ✅ | generic ✅ | generic ✅ | ✅ |
 | "Follow DRY principle" | generic | generic ✅ | generic ✅ | generic ✅ | — |
 | "Use meaningful variable names" | generic | vague ❌ | generic ✅ | generic ✅ | ✅ |
 
-**Before** (원본 프롬프트):
+**Before** (original prompt):
 
 ```
-| vague   | 너무 모호해서 검증 불가능한 지시 |
-| generic | Claude가 이미 아는 범용적 조언   |
+| vague   | Instruction too ambiguous to verify |
+| generic | General advice Claude already knows |
 ```
 
-두 타입의 정의만 있고, 경계 케이스 판별 기준이 없었음.
+Only type definitions existed with no criteria for distinguishing edge cases.
 
-**After** (4단계 판별 기준):
+**After** (4-step decision tree):
 
 ```
-1. 구체적 값 테스트 → convention/naming_pattern
-2. 명명된 원칙 테스트 → generic ("DRY", "best practices", "SOLID")
-3. 범용 행동 테스트 → generic ("meaningful names", "small functions")
-4. 품질 형용사 테스트 → vague ("clean", "maintainable", "proper")
+1. Specific Value Test → convention/naming_pattern
+2. Named Principle Test → generic ("DRY", "best practices", "SOLID")
+3. General Behavior Test → generic ("meaningful names", "small functions")
+4. Quality Adjective Test → vague ("clean", "maintainable", "proper")
 ```
 
-**개선 이유**: 단순 2-type 정의 → 4단계 결정 트리로 전환하여 경계 케이스에서의 일관성 확보. "판단이 어려우면 generic 우선" 같은 단순 규칙은 과교정을 유발(iter 2→3 회귀 원인)하므로 제거.
+**Rationale**: Switching from simple 2-type definitions to a 4-step decision tree ensured consistency on edge cases. Simple rules like "when in doubt, prefer generic" caused over-correction (root cause of iter 2→3 regression), so they were removed.
 
 ---
 
-### 2. claim 분리 누락 (iter 1)
+### 2. Missing Claim Separation (iter 1)
 
-**시나리오**: `comparison-context`
+**Scenario**: `comparison-context`
 
-| 원문 | Before | After | 개선 |
-|------|--------|-------|------|
-| "Framework: Svelte (SvelteKit)" | fw-1 하나로 합침 | fw-1: Svelte + fw-2: SvelteKit 분리 | ✅ |
+| Original | Before | After | Result |
+|----------|--------|-------|--------|
+| "Framework: Svelte (SvelteKit)" | Merged into single fw-1 | fw-1: Svelte + fw-2: SvelteKit separated | ✅ |
 
 **Before**:
 
 ```
-- 하나의 문장에 여러 사실이 있으면 분리
+- Split when a sentence contains multiple facts
 ```
 
 **After**:
 
 ```
-- 하나의 문장에 여러 사실이 있으면 분리
-- 괄호 안의 별도 이름도 독립 claim으로 분리
-  (예: "Svelte (SvelteKit)" → fw-1: Svelte + fw-2: SvelteKit)
+- Split when a sentence contains multiple facts
+- Names inside parentheses should also be separated as independent claims
+  (e.g., "Svelte (SvelteKit)" → fw-1: Svelte + fw-2: SvelteKit)
 ```
 
 ---
 
-### 3. 비표준 status 값 사용 (iter 2)
+### 3. Non-Standard Status Values (iter 2)
 
-**시나리오**: `stale-paths`
+**Scenario**: `stale-paths`
 
-| claim | 기대값 | iter 2 실제 | iter 4 | 개선 |
-|-------|--------|------------|--------|------|
+| Claim | Expected | iter 2 Actual | iter 4 | Result |
+|-------|----------|---------------|--------|--------|
 | `src/api/routes/` | stale | "unverified" ❌ | stale ✅ | ✅ |
 | `lib/utils/` | stale | "unverified" ❌ | stale ✅ | ✅ |
 
 **Before**:
 
 ```
-각 claim에 status(verified/stale/partial/unverifiable/vague/generic)와 evidence를 기록한다.
+Record status (verified/stale/partial/unverifiable/vague/generic) and evidence for each claim.
 ```
 
-허용값을 괄호 안에 나열만 했고, 제약이 약해 평가자가 "unverified", "not_applicable" 등 임의 값 사용.
+Allowed values were only listed in parentheses with weak constraints, leading the evaluator to use arbitrary values like "unverified" or "not_applicable".
 
 **After**:
 
 ```
-| Status        | 의미                   | 사용 조건                        |
-|---------------|----------------------|--------------------------------|
-| verified      | 코드베이스에서 확인됨    | 명령어/경로/프레임워크가 실제 존재  |
-| stale         | 언급된 것이 존재하지 않음 | 경로 없음, 명령어 없음, 의존성 없음 |
-| partial       | 부분적으로만 일치        | 일부만 일치하는 경우              |
-| unverifiable  | 코드만으로 확인 불가      | convention 등 구조적 검증 불가    |
-| vague         | 모호한 지시             | vague 타입 claim에만 사용         |
-| generic       | 범용 조언              | generic 타입 claim에만 사용       |
+| Status        | Meaning                          | Condition                              |
+|---------------|----------------------------------|----------------------------------------|
+| verified      | Confirmed in codebase            | Command/path/framework actually exists |
+| stale         | Referenced item does not exist   | Path missing, command missing, dep missing |
+| partial       | Only partially matching          | Some elements match, others don't      |
+| unverifiable  | Cannot confirm from code alone   | Convention etc. structurally unverifiable |
+| vague         | Ambiguous instruction            | Only for vague-type claims             |
+| generic       | General advice                   | Only for generic-type claims           |
 
-"unverified", "not_applicable", "unknown" 등 위 6개에 없는 status는 절대 사용하지 않는다.
+Values not in the above 6 (e.g., "unverified", "not_applicable", "unknown") are strictly prohibited.
 ```
 
 ---
 
-### 4. 타입-상태 불일치 (iter 3)
+### 4. Type-Status Mismatch (iter 3)
 
-**시나리오**: `minimal-valid`
+**Scenario**: `minimal-valid`
 
-| claim | 타입 | 기대 status | iter 3 실제 | iter 4 | 개선 |
-|-------|------|------------|------------|--------|------|
+| Claim | Type | Expected Status | iter 3 Actual | iter 4 | Result |
+|-------|------|-----------------|---------------|--------|--------|
 | "Use 2-space indentation" | convention | verified/unverifiable | generic ❌ | unverifiable ✅ | ✅ |
 
-**Before**: 타입과 status 간 일관성 규칙이 없어, convention 타입 claim에 generic status를 부여하는 논리적 모순 발생.
+**Before**: No consistency rules between type and status, allowing logical contradictions like assigning "generic" status to a convention-type claim.
 
 **After**:
 
 ```
-| Claim Type                            | 허용 Status                          |
-|---------------------------------------|-------------------------------------|
+| Claim Type                            | Allowed Status                         |
+|---------------------------------------|----------------------------------------|
 | command, path, framework, convention… | verified, stale, partial, unverifiable |
-| vague                                 | vague (고정)                          |
-| generic                               | generic (고정)                        |
+| vague                                 | vague (fixed)                          |
+| generic                               | generic (fixed)                        |
 
-위반 금지: convention 타입 claim에 "generic" status를 부여하는 것은 타입-상태 불일치이다.
+Violation prohibited: assigning "generic" status to a convention-type claim is a type-status mismatch.
 ```
 
 ---
 
-## 수정된 파일 요약
+## Modified Files Summary
 
-| 파일 | 변경 내용 | 반복 |
-|------|----------|------|
-| `references/claim-taxonomy.md` | vague/generic 4단계 판별 기준 추가 | iter 1, 3 |
-| `references/claim-taxonomy.md` | 타입-상태 일관성 규칙 테이블 추가 | iter 3 |
-| `agents/native_evaluator.md` | 괄호 안 이름 분리 규칙 추가 | iter 1 |
-| `agents/native_evaluator.md` | 허용 status 6개 테이블 + 금지 목록 | iter 2 |
-
----
-
-## 교훈
-
-1. **단순 우선순위 규칙은 위험**: "의심스러우면 generic 우선"은 과교정을 유발 → 다단계 결정 트리가 더 안정적
-2. **열거형은 명시적 제약 필요**: status 값을 괄호 나열만으로는 불충분 → 테이블 + 금지 목록 필요
-3. **타입과 상태는 독립이 아님**: 타입이 상태의 허용 범위를 결정한다는 제약이 없으면 논리적 모순 발생
-4. **회귀 테스트 필수**: iter 2→3에서 75%로 회귀 발생 — 한 실패를 고치면서 다른 시나리오를 깨뜨릴 수 있음
+| File | Change | Iteration |
+|------|--------|-----------|
+| `references/claim-taxonomy.md` | Added 4-step vague/generic decision criteria | iter 1, 3 |
+| `references/claim-taxonomy.md` | Added type-status consistency rule table | iter 3 |
+| `agents/native-evaluator.md` | Added parenthetical name separation rule | iter 1 |
+| `agents/native-evaluator.md` | Added allowed status table (6 values) + prohibition list | iter 2 |
 
 ---
 
-## GitHub 실전 평가 결과
+## Lessons Learned
 
-Golden set 100% 달성 후, 개선된 프롬프트로 실제 GitHub 오픈소스 레포 10개의 CLAUDE.md를 평가했습니다.
+1. **Simple priority rules are dangerous**: "When in doubt, prefer generic" caused over-correction → multi-step decision trees are more stable
+2. **Enumerations need explicit constraints**: Listing status values in parentheses is insufficient → table + prohibition list required
+3. **Type and status are not independent**: Without the constraint that type determines the allowed range of status values, logical contradictions arise
+4. **Regression testing is essential**: Regression from 87.5% to 75% occurred in iter 2→3 — fixing one failure can break other scenarios
 
-### 평가 대상 및 결과
+---
 
-| # | Repo | 생태계 | Lines | Overall | Grade |
-|---|------|--------|-------|---------|-------|
+## Real-World GitHub Evaluation Results
+
+After achieving 100% on the golden set, the improved prompt was used to evaluate CLAUDE.md files from 10 real GitHub open-source repositories.
+
+### Evaluation Targets & Results
+
+| # | Repo | Ecosystem | Lines | Overall | Grade |
+|---|------|-----------|-------|---------|-------|
 | 1 | caoccao/swc4j | Rust/Java (JNI) | 183 | 94.0 | **A** |
 | 2 | nanasess/setup-chromedriver | TypeScript/Actions | 50 | 88.0 | **B+** |
 | 3 | spring-projects/spring-ai-examples | Java/Spring | 286 | 82.5 | **B** |
@@ -189,44 +189,44 @@ Golden set 100% 달성 후, 개선된 프롬프트로 실제 GitHub 오픈소스
 | 9 | rpmuller/pyquante2 | Python | 98 | 67.1 | **C** |
 | 10 | open-responses/open-responses | Go/Python/JS hybrid | 308 | 44.3 | **D** |
 
-**평균 점수**: 75.3 (B-)
+**Average Score**: 75.3 (B-)
 
-### 주요 발견
+### Key Findings
 
-#### 고득점 패턴 (A~B+)
+#### High Scores (A~B+)
 
-- **swc4j (A, 94.0)**: 모든 검증 가능 claim이 통과. 빌드 명령어, 경로, 아키텍처 설명이 실제 코드와 정확히 일치. vague/generic claim이 거의 없음.
-- **setup-chromedriver (B+, 88.0)**: 50줄로 간결하지만 coherence 100%. 모든 claim이 검증됨. 다만 분량이 적어 essential sections 일부 누락.
+- **swc4j (A, 94.0)**: All verifiable claims passed. Build commands, paths, and architecture descriptions matched the actual codebase precisely. Nearly zero vague/generic claims.
+- **setup-chromedriver (B+, 88.0)**: Concise at 50 lines with 100% coherence. All claims verified. However, low volume meant some essential sections were missing.
 
-#### 중간 점수 패턴 (B~C)
+#### Mid-Range Scores (B~C)
 
-- **python-sdk (B, 82.4)**: 전체적으로 정확하나 `line-length = 120`과 `max-line-length = 88` 간 내부 모순 감지. generic claim 4개 존재.
-- **coding-aider (B, 76.5)**: IntelliJ 플러그인 아키텍처 설명이 상세하나, 일부 path reference가 불확실.
-- **snowplow-dotnet-tracker (C, 72.0)**: 389줄로 과도하게 길며, 검증 불가 claim 비율이 높음.
+- **python-sdk (B, 82.4)**: Generally accurate, but an internal contradiction was detected between `line-length = 120` and `max-line-length = 88`. 4 generic claims present.
+- **coding-aider (B, 76.5)**: Detailed IntelliJ plugin architecture description, but some path references were uncertain.
+- **snowplow-dotnet-tracker (C, 72.0)**: Excessively long at 389 lines with a high ratio of unverifiable claims.
 
-#### 저득점 패턴 (D)
+#### Low Scores (D)
 
-- **open-responses (D, 44.3)**: 308줄, Go/Python/JS 하이브리드 스택. 9개 claim 중 검증 가능한 것 2개뿐. 대부분의 path/framework reference가 실제 코드와 불일치.
+- **open-responses (D, 44.3)**: 308 lines, Go/Python/JS hybrid stack. Only 2 of 9 claims were verifiable. Most path/framework references did not match the actual codebase.
 
-### Cross-Repo 패턴 분석
+### Cross-Repo Pattern Analysis
 
-| 패턴 | 빈도 | 설명 |
-|------|------|------|
-| path_reference 검증 실패 | 높음 | 경로 참조가 가장 쉽게 stale 되는 claim 유형 |
-| 버전 제약 stale 위험 | 중간 | 의존성 버전이 빠르게 변해 명시된 버전과 불일치 |
-| generic claim 과다 | 중간 | "Follow best practices" 류 지시가 점수를 희석 |
-| 내부 모순 | 낮음 | 같은 문서 내 설정값 충돌 (python-sdk의 line-length) |
+| Pattern | Frequency | Description |
+|---------|-----------|-------------|
+| path_reference verification failure | High | Path references are the claim type most prone to becoming stale |
+| Version constraint staleness | Medium | Dependency versions change rapidly, diverging from documented versions |
+| Excessive generic claims | Medium | Instructions like "Follow best practices" dilute the score |
+| Internal contradictions | Low | Conflicting settings within the same document (e.g., python-sdk's line-length) |
 
-### 등급 분포
+### Grade Distribution
 
 ```
-A  : █          (1개, 10%)
-B+ : █          (1개, 10%)
-B  : ████       (4개, 40%)
-C  : ███        (3개, 30%)
-D  : █          (1개, 10%)
+A  : █          (1, 10%)
+B+ : █          (1, 10%)
+B  : ████       (4, 40%)
+C  : ███        (3, 30%)
+D  : █          (1, 10%)
 ```
 
-### 결론
+### Conclusion
 
-개선된 프롬프트가 다양한 생태계(Python, Java, .NET, R, TypeScript, Rust/Java, Go/Python/JS)에서 일관되게 동작함을 확인. Golden set 내부 시나리오뿐 아니라 실제 오픈소스 CLAUDE.md 파일에서도 의미 있는 평가를 수행할 수 있음.
+The improved prompt operates consistently across diverse ecosystems (Python, Java, .NET, R, TypeScript, Rust/Java, Go/Python/JS). It can perform meaningful evaluations not only on internal golden set scenarios but also on real-world open-source CLAUDE.md files.

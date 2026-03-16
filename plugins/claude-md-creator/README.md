@@ -27,6 +27,7 @@ CLAUDE.md files are written in natural language for Claude to read. But the orig
 |------|-------------|------|
 | **Create** | Generate CLAUDE.md by analyzing codebase + interviewing user | ~3-5 min |
 | **Quick Eval** | Verify every claim against the actual codebase | ~1-2 min |
+| **Eval All** | Recursively find and evaluate all CLAUDE.md + `.claude/rules/` files | ~2-5 min |
 | **Full Eval** | Quick Eval + blind A/B effectiveness test | ~5-10 min |
 | **GitHub Eval** | Evaluate any public/private repo's CLAUDE.md | ~2-3 min |
 | **Improve** | Auto-fix stale, vague, or conflicting instructions | ~2-3 min |
@@ -35,19 +36,20 @@ CLAUDE.md files are written in natural language for Claude to read. But the orig
 ### Evaluation Pipeline
 
 ```
-CLAUDE.md
-    │
-    ▼
-Step 1: Quantitative Check
-    │   Line count, structure, commands, @imports,
-    │   rules frontmatter, essential sections
-    ▼
-Step 2: Semantic Check
-    │   Claim identification → Codebase verification
-    │   8 claim types × 6 status values
-    │   Conflict detection + Anti-pattern flagging
-    ▼
-evaluation_result.json
+CLAUDE.md (single)              All CLAUDE.md files (recursive)
+    │                               │
+    ▼                               ▼
+Step 1: Quantitative Check      Discovery: **/CLAUDE.md, .claude/rules/*.md
+    │                               │
+    ▼                               ▼
+Step 2: Semantic Check          Per-file Quick Eval (parallel)
+    │   8 claim types × 6 status   │
+    │   Conflict + Anti-pattern     ▼
+    ▼                           Cross-file Analysis
+evaluation_result.json              │  Conflicts, redundancy,
+                                    │  hierarchy gaps, scope overlap
+                                    ▼
+                                Unified Report (per-file + project avg)
 ```
 
 ### 8 Claim Types
@@ -91,6 +93,9 @@ claude plugin install --plugin-dir ./skills/plugins/claude-md-creator
 
 # Evaluate your existing CLAUDE.md
 /claude-md-creator eval
+
+# Evaluate ALL CLAUDE.md files in the project (recursive)
+/claude-md-creator eval all
 
 # Evaluate a GitHub repo's CLAUDE.md
 /claude-md-creator eval https://github.com/owner/repo

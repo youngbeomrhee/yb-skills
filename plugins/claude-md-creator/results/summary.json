@@ -11,22 +11,22 @@
   "prompt_changes": [
     {
       "file": "references/claim-taxonomy.md",
-      "change": "vague vs generic 판별 기준 섹션 추가: 범용 원칙 테스트 → 구체성 테스트 2단계 판별",
+      "change": "Added vague vs generic decision criteria section: named principle test → specificity test 2-step classification",
       "iteration": 1
     },
     {
-      "file": "agents/native_evaluator.md",
-      "change": "B-2 claim 식별에 괄호 안 별도 이름 분리 규칙 추가",
+      "file": "agents/native-evaluator.md",
+      "change": "Added parenthetical name separation rule to B-2 claim identification",
       "iteration": 1
     },
     {
-      "file": "agents/native_evaluator.md",
-      "change": "B-3에 허용 status 값 6개를 테이블로 명시하고 비허용 값 사용 금지 규칙 추가",
+      "file": "agents/native-evaluator.md",
+      "change": "Added explicit table of 6 allowed status values in B-3 with prohibition rule for non-standard values",
       "iteration": 2
     },
     {
       "file": "references/claim-taxonomy.md",
-      "change": "4단계 판별 기준으로 재구성: 구체적 값 → 명명된 원칙 → 범용 행동 → 품질 형용사. 타입-상태 일관성 규칙 추가",
+      "change": "Restructured into 4-step decision criteria: specific value → named principle → general behavior → quality adjective. Added type-status consistency rules",
       "iteration": 3
     }
   ],

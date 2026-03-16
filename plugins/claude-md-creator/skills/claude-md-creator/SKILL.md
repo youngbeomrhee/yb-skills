@@ -5,10 +5,11 @@ description: |
   the user mentions CLAUDE.md, project instructions, Claude Code memory, project rules, .claude/rules/,
   or wants to set up persistent instructions for Claude Code. Also trigger when users say "init my project
   for Claude", "set up Claude Code", "evaluate my CLAUDE.md", "improve my CLAUDE.md", "create project rules",
-  "audit my CLAUDE.md", or ask about best practices for Claude Code memory. Also trigger when users provide
+  "audit my CLAUDE.md", "evaluate all CLAUDE.md", "audit all", "check all CLAUDE.md files",
+  or ask about best practices for Claude Code memory. Also trigger when users provide
   a GitHub URL and ask to evaluate its CLAUDE.md, or say "evaluate this repo's CLAUDE.md",
   "review this repo's CLAUDE.md", "check this repo's CLAUDE.md". This skill handles creating new CLAUDE.md files,
-  evaluating existing ones (local or from GitHub), and improving them.
+  evaluating existing ones (local or from GitHub), evaluating all CLAUDE.md files recursively, and improving them.
 ---
 
 # CLAUDE.md Creator & Evaluator
@@ -22,13 +23,15 @@ CLAUDE.md files give Claude persistent instructions for a project. They're loade
 1. **Create** — Generate a CLAUDE.md from scratch by interviewing the user and analyzing the codebase
 2. **Quick Eval** — Verify that every claim in your CLAUDE.md matches the actual codebase (~1-2 min)
 3. **Full Eval** — Quick Eval + blind A/B test proving your CLAUDE.md actually changes Claude's behavior (~5-10 min)
-4. **GitHub Eval** — Fetch a GitHub repo's CLAUDE.md and evaluate it against its codebase (~2-3 min)
-5. **Improve** — Apply evaluation findings to fix stale, vague, or ineffective instructions
+4. **Eval All** — Recursively find and evaluate all CLAUDE.md and .claude/rules/ files in the project (~2-5 min)
+5. **GitHub Eval** — Fetch a GitHub repo's CLAUDE.md and evaluate it against its codebase (~2-3 min)
+6. **Improve** — Apply evaluation findings to fix stale, vague, or ineffective instructions
 
 ## Mode Detection
 
 - **"Create CLAUDE.md"** / **"Init for Claude"** → Create mode
-- **"Evaluate CLAUDE.md"** / **"Audit"** / **"Quick eval"** → Quick Eval
+- **"Evaluate CLAUDE.md"** / **"Audit"** / **"Quick eval"** → Quick Eval (root CLAUDE.md only)
+- **"Evaluate all"** / **"Audit all"** / **"Check all CLAUDE.md"** / **"Evaluate all CLAUDE.md files"** → Eval All (recursive)
 - **"Full eval"** / **"Blind test"** / **"Test effectiveness"** → Full Eval
 - **GitHub URL + "eval"** / **"Evaluate this repo's CLAUDE.md"** / **"Review this repo's CLAUDE.md"** → GitHub Eval
 - **"Improve CLAUDE.md"** / **"Fix my CLAUDE.md"** → Quick Eval → Improve
@@ -275,6 +278,88 @@ Consensus logic:
 - If all 3 rounds disagree, adopt the most conservative (lowest score)
 
 Trigger consensus mode when the user says "thorough eval", "precise eval", or "consensus eval".
+
+---
+
+## Eval All (Recursive Project Evaluation)
+
+Find and evaluate every CLAUDE.md and `.claude/rules/` file in the project. Useful for monorepos or projects with nested instruction files.
+
+### Step 1: Discovery
+
+Recursively scan the project for all instruction files:
+
+```
+Glob: **/CLAUDE.md
+Glob: **/.claude.md
+Glob: **/.claude.local.md
+Glob: **/.claude/rules/*.md
+```
+
+Exclude common non-project directories:
+- `node_modules/`, `.git/`, `dist/`, `build/`, `.next/`, `__pycache__/`, `venv/`, `.venv/`, `vendor/`
+
+Present the discovered file list to the user:
+
+```
+Found 5 instruction files:
+  1. ./CLAUDE.md (root)
+  2. ./packages/api/CLAUDE.md
+  3. ./packages/web/CLAUDE.md
+  4. ./.claude/rules/code-style.md
+  5. ./.claude/rules/testing.md
+```
+
+### Step 2: Evaluate Each File
+
+Run Quick Eval (Step 1 Quantitative + Step 2 Semantic) independently for each file:
+
+- Each CLAUDE.md is evaluated against **its own scope** — a subdirectory CLAUDE.md is verified against files in that subdirectory, not the whole project
+- `.claude/rules/*.md` files: additionally validate `paths:` frontmatter glob patterns and check that referenced paths exist
+- Run evaluations in parallel using Agent where possible
+
+### Step 3: Cross-File Analysis
+
+After individual evaluations, detect cross-file issues:
+
+1. **Conflicts**: Contradicting instructions across files (e.g., root says "Use tabs", subdirectory says "Use spaces")
+2. **Redundancy**: Same instruction duplicated in multiple files (recommend consolidating to root or removing duplicates)
+3. **Hierarchy gaps**: Subdirectory CLAUDE.md references conventions not established in any parent CLAUDE.md
+4. **Scope overlap**: `.claude/rules/` file with `paths:` glob that overlaps with a subdirectory CLAUDE.md
+
+### Step 4: Summary Report
+
+Present a unified report:
+
+```
+## Project-Wide CLAUDE.md Evaluation
+
+### File Scores
+
+| # | File | Lines | Score | Grade | Verified | Stale | Vague | Generic |
+|---|------|-------|-------|-------|----------|-------|-------|---------|
+| 1 | ./CLAUDE.md | 85 | 92 | A | 12/13 | 1 | 0 | 0 |
+| 2 | ./packages/api/CLAUDE.md | 45 | 78 | C | 5/7 | 1 | 1 | 0 |
+| 3 | ./packages/web/CLAUDE.md | 62 | 85 | B | 8/9 | 0 | 0 | 1 |
+| 4 | .claude/rules/code-style.md | 30 | 90 | A | 4/4 | 0 | 0 | 0 |
+| 5 | .claude/rules/testing.md | 25 | 70 | C | 2/3 | 1 | 0 | 0 |
+
+**Project Average**: 83 (B)
+**Total Claims**: 36 (31 verified, 3 stale, 1 vague, 1 generic)
+
+### Cross-File Issues
+- ⚠ Conflict: ./CLAUDE.md says "Named exports only" but ./packages/api/CLAUDE.md says "Use default exports for pages"
+- ℹ Redundancy: "Run `pnpm test`" appears in both root and packages/api CLAUDE.md
+```
+
+### Step 5: Improve All (Optional)
+
+If the user requests improvement after Eval All:
+
+1. Fix issues in priority order: cross-file conflicts first, then per-file issues
+2. Consolidate redundant instructions to the appropriate level (root vs subdirectory)
+3. Show diffs for each file before applying
+4. Re-run Eval All to confirm improvement
 
 ---
 
